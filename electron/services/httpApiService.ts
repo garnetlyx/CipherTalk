@@ -1,4 +1,5 @@
 import * as http from 'http'
+import crypto from 'crypto'
 import { URL, fileURLToPath } from 'url'
 import { app } from 'electron'
 import { existsSync, mkdirSync } from 'fs'
@@ -162,12 +163,12 @@ class HttpApiService {
   }
 
   private isAuthRequired(pathname: string): boolean {
-    if (!this.settings.token) return false
-    return pathname !== '/v1' && pathname !== '/v1/' && pathname !== '/v1/health'
+    const publicPaths = ['/v1', '/v1/', '/v1/health']
+    return !publicPaths.includes(pathname)
   }
 
   private createRequestId(): string {
-    return `req_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
+    return `req_${Date.now()}_${crypto.randomUUID().slice(0, 8)}`
   }
 
   private sendJson<T>(
@@ -212,8 +213,10 @@ class HttpApiService {
     }
   }
 
-  private handleCors(res: http.ServerResponse): void {
-    res.setHeader('Access-Control-Allow-Origin', '*')
+  private handleCors(req: http.IncomingMessage, res: http.ServerResponse): void {
+    const origin = req.headers.origin || ''
+    const isLocalhost = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)
+    res.setHeader('Access-Control-Allow-Origin', isLocalhost ? origin : '')
     res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS')
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization')
   }
@@ -441,7 +444,7 @@ class HttpApiService {
   }
 
   private async handleRequest(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
-    this.handleCors(res)
+    this.handleCors(req, res)
 
     if (req.method === 'OPTIONS') {
       res.writeHead(204)
@@ -499,6 +502,18 @@ class HttpApiService {
     }
 
     if (this.isAuthRequired(pathname)) {
+      if (!this.settings.token) {
+        this.sendJson(
+          res,
+          403,
+          this.failure(
+            requestId,
+            'TOKEN_NOT_CONFIGURED',
+            'API token not configured. Set a token in Settings > Open API before using the API.'
+          )
+        )
+        return
+      }
       const provided = this.extractAuthToken(req)
       if (!provided || provided !== this.settings.token) {
         this.sendJson(
@@ -593,24 +608,7 @@ class HttpApiService {
           baseUrl: this.getBaseUrl(),
           health: '/v1/health',
           status: '/v1/status',
-          auth: this.settings.token ? 'Authorization: Bearer <token>' : 'No auth token required'
-        },
-        app: {
-          version: app.getVersion(),
-          electronVersion: process.versions.electron,
-          nodeVersion: process.versions.node,
-          platform: process.platform
-        },
-        debug: {
-          checks: {
-            apiEnabled: isApiEnabled,
-            apiRunning: isApiRunning,
-            dbConfigReady: isDbConfigReady,
-            authRequired: Boolean(this.settings.token)
-          },
-          tokenPreview: this.getTokenPreview(),
-          startedAt: this.startedAt ? new Date(this.startedAt).toISOString() : '',
-          lastError: this.startError
+          auth: 'Authorization: Bearer <token>'
         }
       }))
       return

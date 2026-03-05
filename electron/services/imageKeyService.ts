@@ -214,7 +214,7 @@ class ImageKeyService {
       const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()])
       const isValid = decrypted[0] === 0xFF && decrypted[1] === 0xD8 && decrypted[2] === 0xFF
       if (isValid) {
-        console.log(`✓ 验证 AES 密钥成功: ${key.toString('ascii')}`)
+        // key validated successfully
       }
       return isValid
     } catch {

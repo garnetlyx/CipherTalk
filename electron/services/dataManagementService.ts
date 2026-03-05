@@ -1233,11 +1233,7 @@ class DataManagementService {
 
       // 解密图片
       const aesKeyBuffer = aesKeyStr ? imageDecryptService.asciiKey16(String(aesKeyStr)) : undefined
-      console.log('解密图片:', filePath)
-      console.log('XOR Key:', xorKey.toString(16))
-      console.log('AES Key String:', aesKeyStr)
-      console.log('AES Key Buffer:', aesKeyBuffer?.toString('hex'))
-      console.log('图片版本:', imageDecryptService.getDatVersion(filePath))
+      // sensitive key values removed from logging
 
       const decrypted = imageDecryptService.decryptDatFile(filePath, xorKey, aesKeyBuffer || Buffer.alloc(16))
 

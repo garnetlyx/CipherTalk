@@ -34,16 +34,14 @@ protocol.registerSchemesAsPrivileged([
     privileges: {
       secure: true,
       supportFetchAPI: true,
-      stream: true,
-      bypassCSP: true
+      stream: true
     }
   },
   {
     scheme: 'local-image',
     privileges: {
       secure: true,
-      supportFetchAPI: true,
-      bypassCSP: true
+      supportFetchAPI: true
     }
   }
 ])
@@ -143,7 +141,7 @@ function createWindow() {
       preload: join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      webSecurity: false  // 允许加载本地文件
+      webSecurity: true  // 允许加载本地文件
     },
     titleBarStyle: 'hidden',
     titleBarOverlay: {
@@ -224,7 +222,7 @@ function createChatWindow() {
       preload: join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      webSecurity: false  // 允许加载本地文件
+      webSecurity: true  // 允许加载本地文件
     },
     titleBarStyle: 'hidden',
     titleBarOverlay: {
@@ -298,7 +296,7 @@ function createGroupAnalyticsWindow() {
       preload: join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      webSecurity: false  // 允许加载本地文件
+      webSecurity: true  // 允许加载本地文件
     },
     titleBarStyle: 'hidden',
     titleBarOverlay: {
@@ -375,7 +373,7 @@ function createMomentsWindow(filterUsername?: string) {
       preload: join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      webSecurity: false  // 允许加载本地文件
+      webSecurity: true  // 允许加载本地文件
     },
     titleBarStyle: 'hidden',
     titleBarOverlay: {
@@ -463,7 +461,7 @@ function createChatHistoryWindow(sessionId: string, messageId: number) {
       preload: join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      webSecurity: false  // 允许加载本地文件
+      webSecurity: true  // 允许加载本地文件
     },
     titleBarStyle: 'hidden',
     titleBarOverlay: {
@@ -528,7 +526,7 @@ function createAnnualReportWindow(year: number) {
       preload: join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      webSecurity: false  // 允许加载本地文件
+      webSecurity: true  // 允许加载本地文件
     },
     titleBarStyle: 'hidden',
     titleBarOverlay: {
@@ -599,7 +597,7 @@ function createAgreementWindow() {
       preload: join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      webSecurity: false  // 允许加载本地文件
+      webSecurity: true  // 允许加载本地文件
     },
     titleBarStyle: 'hidden',
     titleBarOverlay: {
@@ -660,7 +658,7 @@ function createWelcomeWindow() {
       preload: join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      webSecurity: false  // 允许加载本地文件
+      webSecurity: true  // 允许加载本地文件
     },
     show: false
   })
@@ -703,7 +701,7 @@ function createPurchaseWindow() {
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
-      webSecurity: false  // 允许加载本地文件
+      webSecurity: true  // 允许加载本地文件
     },
     title: '获取激活码 - 密语',
     show: false,
@@ -748,7 +746,7 @@ function createImageViewerWindow(
       preload: join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      webSecurity: false // 允许加载本地文件
+      webSecurity: true // 允许加载本地文件
     },
     titleBarStyle: 'hidden',
     titleBarOverlay: {
@@ -856,7 +854,7 @@ function createVideoPlayerWindow(videoPath: string, videoWidth?: number, videoHe
       preload: join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      webSecurity: false
+      webSecurity: true
     },
     titleBarStyle: 'hidden',
     titleBarOverlay: {
@@ -918,7 +916,7 @@ function createBrowserWindow(url: string, title?: string) {
       preload: join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      webSecurity: false,
+      webSecurity: true,
       webviewTag: true // 允许使用 <webview> 标签
     },
     titleBarStyle: 'hidden',
@@ -992,7 +990,7 @@ function createAISummaryWindow(sessionId: string, sessionName: string) {
       preload: join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      webSecurity: false  // 允许加载本地文件
+      webSecurity: true  // 允许加载本地文件
     },
     // 使用自定义标题栏但保留原生窗口控件
     frame: false,
@@ -1147,9 +1145,19 @@ function registerIpcHandlers() {
   // 文件操作
   ipcMain.handle('file:delete', async (_, filePath: string) => {
     try {
+      const path = await import('path')
       const fs = await import('fs')
-      if (fs.existsSync(filePath)) {
-        fs.unlinkSync(filePath)
+      const resolved = path.resolve(filePath)
+      const userData = app.getPath('userData')
+      const documents = path.join(app.getPath('documents'), 'CipherTalk')
+      const downloads = app.getPath('downloads')
+      const temp = app.getPath('temp')
+      const allowed = [userData, documents, downloads, temp]
+      if (!allowed.some(dir => resolved.startsWith(dir + path.sep) || resolved === dir)) {
+        return { success: false, error: 'Path not allowed' }
+      }
+      if (fs.existsSync(resolved)) {
+        fs.unlinkSync(resolved)
         return { success: true }
       } else {
         return { success: false, error: '文件不存在' }
@@ -1161,11 +1169,21 @@ function registerIpcHandlers() {
 
   ipcMain.handle('file:copy', async (_, sourcePath: string, destPath: string) => {
     try {
+      const path = await import('path')
       const fs = await import('fs')
+      const resolvedDest = path.resolve(destPath)
+      const userData = app.getPath('userData')
+      const documents = path.join(app.getPath('documents'), 'CipherTalk')
+      const downloads = app.getPath('downloads')
+      const temp = app.getPath('temp')
+      const allowed = [userData, documents, downloads, temp]
+      if (!allowed.some(dir => resolvedDest.startsWith(dir + path.sep) || resolvedDest === dir)) {
+        return { success: false, error: 'Destination path not allowed' }
+      }
       if (!fs.existsSync(sourcePath)) {
         return { success: false, error: '源文件不存在' }
       }
-      fs.copyFileSync(sourcePath, destPath)
+      fs.copyFileSync(sourcePath, resolvedDest)
       return { success: true }
     } catch (error: any) {
       return { success: false, error: error.message }
@@ -1179,6 +1197,9 @@ function registerIpcHandlers() {
 
   ipcMain.handle('shell:openExternal', async (_, url: string) => {
     const { shell } = await import('electron')
+    if (!/^https?:\/\//i.test(url)) {
+      return Promise.reject(new Error('Only http and https URLs are allowed'))
+    }
     return shell.openExternal(url)
   })
 
@@ -3443,7 +3464,7 @@ function createSplashWindow(): BrowserWindow {
       preload: join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      webSecurity: false  // 允许加载本地文件
+      webSecurity: true  // 允许加载本地文件
     },
     backgroundColor: '#00000000' // 完全透明的背景色
   })
