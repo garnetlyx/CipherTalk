@@ -8,6 +8,8 @@ import { withOpenAICompatibleStreamSanitizer } from '../openaiCompatibleStreamSa
 import { withOpenAIResponsesSanitizer } from '../openaiResponsesSanitizer'
 import { CODEX_SUBSCRIPTION_DUMMY_API_KEY, createCodexSubscriptionFetch, getCodexSubscriptionAuthPath } from '../codexSubscriptionAuth'
 
+const AI_REQUEST_TIMEOUT_MS = 2_700_000
+
 export namespace OpenAI {
   export namespace Chat {
     export type ChatCompletionMessageParam = ModelMessage | {
@@ -523,7 +525,7 @@ export abstract class BaseAIProvider implements AIProvider {
 
     const client = await this.getClient()
     const timeoutPromise = new Promise<never>((_, reject) => {
-      setTimeout(() => reject(new Error('MODEL_LIST_TIMEOUT')), 15000)
+      setTimeout(() => reject(new Error('MODEL_LIST_TIMEOUT')), AI_REQUEST_TIMEOUT_MS)
     })
 
     const response: any = await Promise.race([
@@ -563,7 +565,7 @@ export abstract class BaseAIProvider implements AIProvider {
           allowSystemInMessages: true,
           temperature,
           maxOutputTokens: options?.maxTokens,
-          timeout: 300000,
+          timeout: AI_REQUEST_TIMEOUT_MS,
           maxRetries: 0,
           telemetry: { functionId: 'provider-chat' }
         })
@@ -599,7 +601,7 @@ export abstract class BaseAIProvider implements AIProvider {
           allowSystemInMessages: true,
           temperature,
           maxOutputTokens: options?.maxTokens,
-          timeout: 300000,
+          timeout: AI_REQUEST_TIMEOUT_MS,
           maxRetries: 0,
           tools: toAiToolSet(options.tools),
           toolChoice: toAiToolChoice(options.toolChoice),
@@ -649,7 +651,7 @@ export abstract class BaseAIProvider implements AIProvider {
           allowSystemInMessages: true,
           temperature,
           maxOutputTokens: options?.maxTokens,
-          timeout: 300000,
+          timeout: AI_REQUEST_TIMEOUT_MS,
           maxRetries: 0,
           tools: toAiToolSet(options.tools),
           toolChoice: toAiToolChoice(options.toolChoice),
@@ -755,7 +757,7 @@ export abstract class BaseAIProvider implements AIProvider {
           allowSystemInMessages: true,
           temperature,
           maxOutputTokens: options?.maxTokens,
-          timeout: 300000,
+          timeout: AI_REQUEST_TIMEOUT_MS,
           maxRetries: 0,
           telemetry: { functionId: 'provider-stream-chat' }
         })
@@ -806,7 +808,7 @@ export abstract class BaseAIProvider implements AIProvider {
         model: modelProvider,
         messages: [{ role: 'user', content: 'Hello' }],
         maxOutputTokens: 16,
-        timeout: 30000,
+        timeout: AI_REQUEST_TIMEOUT_MS,
         maxRetries: 0,
         telemetry: { functionId: 'provider-connection-test' }
       })
