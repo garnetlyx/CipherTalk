@@ -418,6 +418,17 @@ function diaryWindowBoundsMs(date: string, summaryHour: number): { startMs: numb
   return { startMs, endMs: startMs + 24 * 3600 * 1000 }
 }
 
+/**
+ * 「现在」落在哪一天的日记窗口里。窗口 [date@summaryHour, date+1@summaryHour)：
+ * 到点（hour >= summaryHour）后属于今天，凌晨未到点时仍属于昨天。
+ * 手动「总结今天」与定时任务（经 getDailyConsolidationTarget 间接）共用此规则，避免凌晨取到全在未来、空内容的窗口。
+ */
+export function diaryWindowDateForNow(timestamp = nowMs(), summaryHour = 2): string {
+  const hour = normalizeDiarySummaryHour(summaryHour)
+  const today = formatDate(timestamp)
+  return new Date(timestamp).getHours() >= hour ? today : shiftDateKey(today, -1)
+}
+
 /** 把跨日的对话日志按窗口切片：主日(date)取 summaryHour 之后，次日(date+1)取 summaryHour 之前。 */
 function conversationBlocksInWindow(primaryContent: string, nextDayContent: string, summaryHour: number): string {
   const cutoff = summaryHour * 60
@@ -1614,7 +1625,10 @@ export class MemoryDatabase {
     // 到点后整理“刚结束的 24h 窗口”：窗口 = [date-1@summaryHour, date@summaryHour)，起始日为昨天。
     const date = shiftDateKey(formatDate(timestamp), -1)
     const meta = this.readMeta()
-    return meta.lastConsolidatedDate === date ? null : date
+    // 升级迁移：老版本按自然日写 lastConsolidatedDate，可能与新窗口起始日重合而跳过整窗。
+    // diaryWindowVersion != 2 时首次无视 lastConsolidatedDate 强制跑一遍，跑完写入版本号（见 writeDiary）。
+    if (meta.diaryWindowVersion === '2' && meta.lastConsolidatedDate === date) return null
+    return date
   }
 
   readDailyConsolidationSource(date: string, summaryHour = 2): { conversations: string; bookmarks: string } {
@@ -1643,7 +1657,8 @@ export class MemoryDatabase {
     ].join('\n')
     writeFileSync(file, text.endsWith('\n') ? text : `${text}\n`, 'utf8')
     if (options?.finalize !== false) {
-      this.writeMeta({ lastConsolidatedDate: date, lastConsolidatedAt: new Date().toISOString() })
+      // 封盘时一并标记窗口版本号，完成 24h 滑动窗口迁移。
+      this.writeMeta({ diaryWindowVersion: '2', lastConsolidatedDate: date, lastConsolidatedAt: new Date().toISOString() })
     }
     this.syncDerivedMarkdown()
   }
@@ -1696,12 +1711,6 @@ export class MemoryDatabase {
     }
     this.syncDerivedMarkdown()
     return true
-  }
-
-  /** 该日的日记是否已由定时任务封盘（lastConsolidatedDate === date）。手动预览不算。 */
-  isDiaryFinalized(date: string): boolean {
-    const meta = this.readMeta()
-    return meta.lastConsolidatedDate === String(date || '').trim()
   }
 
   getMigrationStatus(): MemoryMigrationStatus {

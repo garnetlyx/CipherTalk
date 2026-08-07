@@ -378,7 +378,7 @@ class NightlyMemoryService {
    const provider = config.getAICurrentProvider()
    if (!String(config.getAIProviderConfig(provider)?.apiKey || '').trim()) return
     if (config.get('diaryEnabled') === false) return
-   const summaryHour = Number(config.get('diarySummaryHour') ?? 2)
+   const summaryHour = normalizeDiarySummaryHour(config.get('diarySummaryHour') ?? 2)
     const customPrompt = String(config.get('diaryCustomPrompt') || '').trim()
     this.running = true
     try {

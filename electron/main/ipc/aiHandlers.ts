@@ -333,11 +333,6 @@ function mergeUiMessagesById(dbMessages: UIMessage[] = [], incomingMessages: UIM
   return merged
 }
 
-function localDateKey(date = new Date()): string {
-  const pad = (value: number) => String(value).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
-}
-
 function extractUploadedMediaContext(messages: UIMessage[] = []): AgentUploadedMediaContext | undefined {
   let userMessage: UIMessage | undefined
   for (let i = messages.length - 1; i >= 0; i -= 1) {
@@ -1506,13 +1501,10 @@ export function registerAiHandlers(ctx: MainProcessContext): void {
   ipcMain.handle('memory:summarizeTodayDiary', async () => {
     try {
       const config = ctx.getConfigService()
-      const date = localDateKey()
-      const { memoryDatabase, normalizeDiarySummaryHour } = await import('../../services/memory/memoryDatabase')
+      const { memoryDatabase, normalizeDiarySummaryHour, diaryWindowDateForNow } = await import('../../services/memory/memoryDatabase')
       const summaryHour = normalizeDiarySummaryHour(config?.get('diarySummaryHour' as any) ?? 2)
-      // 已封盘（夜间定时写过的日记）不再覆盖；未封盘的预览可以反复刷新。
-      const existing = memoryDatabase.readDiary(date)
-      if (existing && memoryDatabase.isDiaryFinalized(date)) return { success: true, alreadyExists: true, diary: existing }
-
+      // 复用定时任务的窗口日期规则：到点后属于今天，凌晨未到点时仍属于昨天。避免凌晨取到全在未来、空内容的窗口。
+      const date = diaryWindowDateForNow(undefined, summaryHour)
       const [
         { resolveProviderConfig },
         { runDailyDiaryConsolidation },
@@ -1535,7 +1527,7 @@ export function registerAiHandlers(ctx: MainProcessContext): void {
         finalize: false
       })
       const diary = memoryDatabase.readDiary(date)
-      return diary ? { success: true, alreadyExists: false, diary } : { success: false, error: '日记生成后未找到文件' }
+      return diary ? { success: true, diary } : { success: false, error: '日记生成后未找到文件' }
     } catch (e) {
       return { success: false, error: e instanceof Error ? e.message : String(e) }
     }

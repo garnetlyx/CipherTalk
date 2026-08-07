@@ -460,7 +460,10 @@ function normalizeDiaryCustomPrompt(value: unknown): string {
 function getDiaryGenerationOptions(extraSource: DailyDiaryGenerationOptions): DailyDiaryGenerationOptions {
   const hasSummaryHour = Number.isFinite(Number(extraSource.summaryHour))
   const hasCustomPrompt = Object.prototype.hasOwnProperty.call(extraSource, 'customPrompt')
-  if (hasSummaryHour && hasCustomPrompt) return extraSource
+  // 两条参数都在场时（夜间任务）也要归一化 summaryHour，不能提前返回绕过。
+  if (hasSummaryHour && hasCustomPrompt) {
+    return { ...extraSource, summaryHour: normalizeDiarySummaryHour(extraSource.summaryHour) }
+  }
 
   const config = new ConfigService()
   try {
