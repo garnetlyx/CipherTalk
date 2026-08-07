@@ -1505,10 +1505,13 @@ export function registerAiHandlers(ctx: MainProcessContext): void {
 
   ipcMain.handle('memory:summarizeTodayDiary', async () => {
     try {
+      const config = ctx.getConfigService()
       const date = localDateKey()
-      const { memoryDatabase } = await import('../../services/memory/memoryDatabase')
+      const { memoryDatabase, normalizeDiarySummaryHour } = await import('../../services/memory/memoryDatabase')
+      const summaryHour = normalizeDiarySummaryHour(config?.get('diarySummaryHour' as any) ?? 2)
+      // 已封盘（夜间定时写过的日记）不再覆盖；未封盘的预览可以反复刷新。
       const existing = memoryDatabase.readDiary(date)
-      if (existing) return { success: true, alreadyExists: true, diary: existing }
+      if (existing && memoryDatabase.isDiaryFinalized(date)) return { success: true, alreadyExists: true, diary: existing }
 
       const [
         { resolveProviderConfig },
@@ -1519,12 +1522,18 @@ export function registerAiHandlers(ctx: MainProcessContext): void {
         import('../../services/agent/tools/memory'),
         import('../../services/memory/nightlyMemoryService')
       ])
-      const customPrompt = String(ctx.getConfigService()?.get('diaryCustomPrompt' as any) || '').trim()
+      const customPrompt = String(config?.get('diaryCustomPrompt' as any) || '').trim()
       const [unreadMessages, dayMessages] = await Promise.all([
         readUnreadDiarySource().catch(() => ''),
-        readTodayChatDiarySource(date).catch(() => '')
+        readTodayChatDiarySource(date, summaryHour).catch(() => '')
       ])
-      await runDailyDiaryConsolidation(date, resolveProviderConfig(), undefined, { unreadMessages, dayMessages, customPrompt })
+      await runDailyDiaryConsolidation(date, resolveProviderConfig(), undefined, {
+        unreadMessages,
+        dayMessages,
+        summaryHour,
+        customPrompt,
+        finalize: false
+      })
       const diary = memoryDatabase.readDiary(date)
       return diary ? { success: true, alreadyExists: false, diary } : { success: false, error: '日记生成后未找到文件' }
     } catch (e) {

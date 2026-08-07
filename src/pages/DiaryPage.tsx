@@ -684,7 +684,7 @@ export default function DiaryPage() {
                         </TimeField.Input>
                       </TimeField.Group>
                       <Description className="flex items-center gap-1.5">
-                        每天 {String(settingsDraft.summaryHour).padStart(2, '0')}:00 后整理当天内容。
+                        每天 {String(settingsDraft.summaryHour).padStart(2, '0')}:00 整理此前 24 小时的内容（覆盖前一天 {String(settingsDraft.summaryHour).padStart(2, '0')}:00 起）。
                       </Description>
                     </TimeField>
 
