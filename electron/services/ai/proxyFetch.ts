@@ -6,7 +6,7 @@
  * 探测结果写入 config.aiResolvedProxyUrl；主/子进程都从 config 读（ConfigService 两边可用）。
  * 适用范围：http/https 代理。SOCKS 暂不支持（undici ProxyAgent 不支持），会回退直连。
  */
-import { fetch as undiciFetch, ProxyAgent } from 'undici'
+import { fetch as undiciFetch, ProxyAgent, Agent } from 'undici'
 import { ConfigService } from '../config'
 
 const CONFIG_KEY = 'aiResolvedProxyUrl'
@@ -48,14 +48,19 @@ export async function refreshResolvedProxyUrl(): Promise<string | null> {
  * 把代理 URL 变成可注入 AI SDK provider 的 fetch；无代理 / SOCKS 返回 undefined → 走默认直连。
  */
 export function createProxyFetch(proxyUrl?: string | null): typeof globalThis.fetch | undefined {
-  if (!proxyUrl) return undefined
+  if (!proxyUrl) {
+    // 无代理时也注入一个显式 dispatcher，把 undici 默认 headersTimeout（5min）调大到 60min，
+    // 避免长输入/慢模型首字节超过 5min 触发 "Headers Timeout Error"。
+    const dispatcher = new Agent({ headersTimeout: 60 * 60_000, bodyTimeout: 0 })
+    return ((input: any, init?: any) => undiciFetch(input, { ...init, dispatcher })) as unknown as typeof globalThis.fetch
+  }
   if (proxyUrl.startsWith('socks')) {
     console.warn('[proxyFetch] 暂不支持 SOCKS 代理（undici ProxyAgent 仅 http/https），回退直连；建议改用 HTTP 代理端口。')
     return undefined
   }
   let dispatcher: ProxyAgent
   try {
-    dispatcher = new ProxyAgent(proxyUrl)
+    dispatcher = new ProxyAgent(proxyUrl, { headersTimeout: 60 * 60_000, bodyTimeout: 0 })
   } catch (e) {
     console.error('[proxyFetch] 创建 ProxyAgent 失败，回退直连：', e)
     return undefined
